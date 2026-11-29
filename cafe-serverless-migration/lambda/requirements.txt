@@ -1,0 +1,1 @@
+# boto3 is included in the managed Lambda Python runtime; pin/package it here only if you need a controlled SDK version.

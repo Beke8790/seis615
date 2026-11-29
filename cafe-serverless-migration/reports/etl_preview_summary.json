@@ -1,0 +1,20 @@
+{
+  "status": "PREVIEW_ONLY_NO_WRITES",
+  "source_counts": {
+    "product_group": 2,
+    "product": 9,
+    "order": 2,
+    "order_item": 2
+  },
+  "ddb_item_count": 13,
+  "ddb_counts_by_entityType": {
+    "PRODUCT": 9,
+    "ORDER": 4
+  },
+  "attribution": "LEGACY",
+  "notes": [
+    "Legacy orders attributed to CUSTOMER#LEGACY; attribution approved by user in chat (no fabricated customer ownership).",
+    "Currency defaulted to USD for preview; verify live /cafe/currency before production load.",
+    "No DynamoDB writes performed."
+  ]
+}

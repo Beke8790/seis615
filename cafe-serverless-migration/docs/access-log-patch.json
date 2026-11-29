@@ -1,0 +1,12 @@
+[
+    {
+        "path":  "/accessLogSettings/destinationArn",
+        "op":  "replace",
+        "value":  "arn:aws:logs:us-east-1:507861383653:log-group:/aws/apigateway/cafe-access"
+    },
+    {
+        "path":  "/accessLogSettings/format",
+        "op":  "replace",
+        "value":  "{\"requestId\":\"$context.requestId\",\"extendedRequestId\":\"$context.extendedRequestId\",\"sourceIp\":\"$context.identity.sourceIp\",\"httpMethod\":\"$context.httpMethod\",\"resourcePath\":\"$context.resourcePath\",\"status\":\"$context.status\"}"
+    }
+]

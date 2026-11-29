@@ -1,0 +1,15 @@
+{"_table":"product_group","product_group_number":1,"product_group_name":"Pastries"}
+{"_table":"product_group","product_group_number":2,"product_group_name":"Drinks"}
+{"_table":"product","id":1,"product_name":"Croissant","description":"Fresh, buttery and fluffy... Simply delicious!","price":"1.50","product_group":1,"image_url":"images/Croissants.jpg"}
+{"_table":"product","id":2,"product_name":"Donut","description":"We have more than half-a-dozen flavors!","price":"1.00","product_group":1,"image_url":"images/Donuts.jpg"}
+{"_table":"product","id":3,"product_name":"Chocolate Chip Cookie","description":"Made with Swiss chocolate with a touch of Madagascar vanilla","price":"2.50","product_group":1,"image_url":"images/Chocolate-Chip-Cookies.jpg"}
+{"_table":"product","id":4,"product_name":"Muffin","description":"Banana bread, blueberry, cranberry or apple","price":"3.00","product_group":1,"image_url":"images/Muffins.jpg"}
+{"_table":"product","id":5,"product_name":"Strawberry Blueberry Tart","description":"Bursting with the taste and aroma of fresh fruit","price":"3.50","product_group":1,"image_url":"images/Strawberry-Blueberry-Tarts.jpg"}
+{"_table":"product","id":6,"product_name":"Strawberry Tart","description":"Made with fresh ripe strawberries and a delicious whipped cream","price":"3.50","product_group":1,"image_url":"images/Strawberry-Tarts.jpg"}
+{"_table":"product","id":7,"product_name":"Coffee","description":"Freshly-ground black or blended Columbian coffee","price":"3.00","product_group":2,"image_url":"images/Coffee.jpg"}
+{"_table":"product","id":8,"product_name":"Hot Chocolate","description":"Rich and creamy, and made with real chocolate","price":"3.00","product_group":2,"image_url":"images/Cup-of-Hot-Chocolate.jpg"}
+{"_table":"product","id":9,"product_name":"Latte","description":"Offered hot or cold and in various delicious flavors","price":"3.50","product_group":2,"image_url":"images/Latte.jpg"}
+{"_table":"order","order_number":1,"order_date_time":"2026-11-28 23:27:27","amount":"4.00"}
+{"_table":"order","order_number":2,"order_date_time":"2026-11-29 05:16:16","amount":"1.50"}
+{"_table":"order_item","order_number":1,"order_item_number":1,"product_id":2,"quantity":4,"amount":"4.00"}
+{"_table":"order_item","order_number":2,"order_item_number":1,"product_id":1,"quantity":1,"amount":"1.50"}
