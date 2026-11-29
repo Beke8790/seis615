@@ -1,0 +1,395 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: "Parallel serverless Caf\xE9 application starter (S3/CloudFront, API\
+  \ Gateway, Lambda, DynamoDB)"
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedPattern: ^[a-z0-9-]+$
+  FrontendBucketName:
+    Type: String
+    Default: ''
+    Description: Optional globally unique bucket name; leave blank for generated name.
+Conditions:
+  UseCustomBucketName:
+    Fn::Not:
+    - Fn::Equals:
+      - Ref: FrontendBucketName
+      - ''
+Globals:
+  Function:
+    Runtime: python3.14
+    Timeout: 15
+    MemorySize: 256
+    Architectures:
+    - arm64
+    Environment:
+      Variables:
+        TABLE_NAME:
+          Ref: CafeTable
+        ENVIRONMENT:
+          Ref: Environment
+        ALLOWED_ORIGIN:
+          Fn::Sub: https://${CafeDistribution.DomainName}
+Resources:
+  CafeUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName:
+        Fn::Sub: cafe-users-${Environment}
+      UsernameAttributes:
+      - email
+      AutoVerifiedAttributes:
+      - email
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+          RequireUppercase: true
+      Schema:
+      - Name: email
+        Required: true
+        Mutable: true
+  CafeUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName:
+        Fn::Sub: cafe-web-${Environment}
+      UserPoolId:
+        Ref: CafeUserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+      - ALLOW_USER_SRP_AUTH
+      - ALLOW_REFRESH_TOKEN_AUTH
+      - ALLOW_USER_PASSWORD_AUTH
+      PreventUserExistenceErrors: ENABLED
+  CafeAdminGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: admin
+      Description: Cafe administrators
+      UserPoolId:
+        Ref: CafeUserPool
+  CafeApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name:
+        Fn::Sub: cafe-api-${Environment}
+      StageName:
+        Ref: Environment
+      EndpointConfiguration:
+        Type: REGIONAL
+      Cors:
+        AllowMethods: '''GET,POST,OPTIONS'''
+        AllowHeaders: '''Content-Type,Authorization,X-Idempotency-Key'''
+        AllowOrigin:
+          Fn::Sub: '''https://${CafeDistribution.DomainName}'''
+      Auth:
+        Authorizers:
+          CafeCognitoAuthorizer:
+            UserPoolArn:
+              Fn::GetAtt:
+              - CafeUserPool
+              - Arn
+      MethodSettings:
+      - ResourcePath: /*
+        HttpMethod: '*'
+        MetricsEnabled: true
+        ThrottlingBurstLimit: 50
+        ThrottlingRateLimit: 25
+  CafeTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName:
+        Fn::Sub: cafe-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+      - AttributeName: PK
+        AttributeType: S
+      - AttributeName: SK
+        AttributeType: S
+      - AttributeName: GSI1PK
+        AttributeType: S
+      - AttributeName: GSI1SK
+        AttributeType: S
+      - AttributeName: GSI2PK
+        AttributeType: S
+      - AttributeName: GSI2SK
+        AttributeType: S
+      KeySchema:
+      - AttributeName: PK
+        KeyType: HASH
+      - AttributeName: SK
+        KeyType: RANGE
+      GlobalSecondaryIndexes:
+      - IndexName: GSI1
+        KeySchema:
+        - AttributeName: GSI1PK
+          KeyType: HASH
+        - AttributeName: GSI1SK
+          KeyType: RANGE
+        Projection:
+          ProjectionType: ALL
+      - IndexName: GSI2
+        KeySchema:
+        - AttributeName: GSI2PK
+          KeyType: HASH
+        - AttributeName: GSI2SK
+          KeyType: RANGE
+        Projection:
+          ProjectionType: ALL
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+      - Key: Application
+        Value: cafe-app
+      - Key: Environment
+        Value:
+          Ref: Environment
+      - Key: Class
+        Value: Cloud Computing
+  CafeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName:
+        Fn::Sub: cafe-api-${Environment}
+      CodeUri: CafeFunction
+      Handler: app.handler
+      Description: "Caf\xE9 API handlers for menu and orders"
+      Policies:
+      - Statement:
+        - Sid: CafeTableLeastPrivilege
+          Effect: Allow
+          Action:
+          - dynamodb:GetItem
+          - dynamodb:PutItem
+          - dynamodb:Query
+          - dynamodb:Scan
+          - dynamodb:ConditionCheckItem
+          Resource:
+          - Fn::GetAtt:
+            - CafeTable
+            - Arn
+          - Fn::Sub: ${CafeTable.Arn}/index/*
+        - Sid: CafeTableTransactWrite
+          Effect: Allow
+          Action:
+          - dynamodb:TransactWriteItems
+          Resource:
+          - Fn::GetAtt:
+            - CafeTable
+            - Arn
+          - Fn::Sub: ${CafeTable.Arn}/index/*
+      Events:
+        Health:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: CafeApi
+            Path: /health
+            Method: GET
+        Menu:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: CafeApi
+            Path: /menu
+            Method: GET
+        CreateOrder:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: CafeApi
+            Path: /orders
+            Method: POST
+        ListOrders:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: CafeApi
+            Path: /orders
+            Method: GET
+        GetOrder:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: CafeApi
+            Path: /orders/{orderId}
+            Method: GET
+        AdminOrders:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: CafeApi
+            Path: /admin/orders
+            Method: GET
+            Auth:
+              Authorizer: CafeCognitoAuthorizer
+    Metadata:
+      SamResourceId: CafeFunction
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName:
+        Fn::If:
+        - UseCustomBucketName
+        - Ref: FrontendBucketName
+        - Ref: AWS::NoValue
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+        - ObjectOwnership: BucketOwnerEnforced
+      VersioningConfiguration:
+        Status: Enabled
+      Tags:
+      - Key: Application
+        Value: cafe-app
+      - Key: Environment
+        Value:
+          Ref: Environment
+  CloudFrontOAC:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name:
+          Fn::Sub: cafe-oac-${Environment}
+        Description: "CloudFront access to private Caf\xE9 frontend bucket"
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+  CafeWebACL:
+    Type: AWS::WAFv2::WebACL
+    Properties:
+      Name:
+        Fn::Sub: cafe-web-acl-${Environment}
+      Scope: CLOUDFRONT
+      DefaultAction:
+        Allow: {}
+      VisibilityConfig:
+        SampledRequestsEnabled: true
+        CloudWatchMetricsEnabled: true
+        MetricName:
+          Fn::Sub: cafe-web-acl-${Environment}
+      Rules:
+      - Name: AWSManagedRulesCommonRuleSet
+        Priority: 1
+        OverrideAction:
+          None: {}
+        Statement:
+          ManagedRuleGroupStatement:
+            VendorName: AWS
+            Name: AWSManagedRulesCommonRuleSet
+        VisibilityConfig:
+          SampledRequestsEnabled: true
+          CloudWatchMetricsEnabled: true
+          MetricName: cafe-common-rules
+      - Name: AWSManagedRulesKnownBadInputsRuleSet
+        Priority: 2
+        OverrideAction:
+          None: {}
+        Statement:
+          ManagedRuleGroupStatement:
+            VendorName: AWS
+            Name: AWSManagedRulesKnownBadInputsRuleSet
+        VisibilityConfig:
+          SampledRequestsEnabled: true
+          CloudWatchMetricsEnabled: true
+          MetricName: cafe-bad-inputs
+  CafeDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment:
+          Fn::Sub: "Caf\xE9 frontend ${Environment}"
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        WebACLId:
+          Fn::GetAtt:
+          - CafeWebACL
+          - Arn
+        Origins:
+        - Id: CafeS3Origin
+          DomainName:
+            Fn::GetAtt:
+            - FrontendBucket
+            - RegionalDomainName
+          S3OriginConfig:
+            OriginAccessIdentity: ''
+          OriginAccessControlId:
+            Ref: CloudFrontOAC
+        DefaultCacheBehavior:
+          TargetOriginId: CafeS3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+          - GET
+          - HEAD
+          - OPTIONS
+          CachedMethods:
+          - GET
+          - HEAD
+          - OPTIONS
+          Compress: true
+          ForwardedValues:
+            QueryString: false
+            Cookies:
+              Forward: none
+        PriceClass: PriceClass_100
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket:
+        Ref: FrontendBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+        - Sid: AllowCloudFrontReadOnly
+          Effect: Allow
+          Principal:
+            Service: cloudfront.amazonaws.com
+          Action: s3:GetObject
+          Resource:
+            Fn::Sub: ${FrontendBucket.Arn}/*
+          Condition:
+            StringEquals:
+              AWS:SourceArn:
+                Fn::Sub: arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${CafeDistribution}
+Outputs:
+  ApiUrl:
+    Description: API Gateway base URL
+    Value:
+      Fn::Sub: https://${CafeApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/${Environment}
+  FrontendUrl:
+    Description: CloudFront frontend URL
+    Value:
+      Fn::Sub: https://${CafeDistribution.DomainName}
+  FrontendBucketName:
+    Value:
+      Ref: FrontendBucket
+  DynamoDBTableName:
+    Value:
+      Ref: CafeTable
+  CloudFrontDistributionId:
+    Value:
+      Ref: CafeDistribution
+  UserPoolId:
+    Value:
+      Ref: CafeUserPool
+  UserPoolClientId:
+    Value:
+      Ref: CafeUserPoolClient

@@ -1,0 +1,16 @@
+check_id,control,expected,actual,status,evidence,notes
+SEC-001,S3 public access,All public access blocked,true/true/true/true,PASS,aws s3api get-public-access-block 2026-11-29,Bucket cafe-serverless-dev-frontendbucket-mmerhpr8vavh
+SEC-002,S3 CloudFront OAC,Only CloudFront distribution can read objects,Bucket policy allows cloudfront.amazonaws.com s3:GetObject with SourceArn condition,PASS,template+prior inventory,Policy scoped to distribution E9KMEGOV01I8J
+SEC-003,HTTPS,CloudFront redirect-to-https; API HTTPS,CloudFront ViewerProtocolPolicy redirect-to-https; API Gateway HTTPS endpoint,PASS,cloudfront get-distribution 2026-11-29,
+SEC-004,DynamoDB encryption at rest,SSE enabled,ENABLED KMS key a8924fbe-06ef-4c2f-8683-e440e507e214,PASS,aws dynamodb describe-table 2026-11-29,
+SEC-005,DynamoDB PITR,Enabled,ENABLED,PASS,aws dynamodb describe-continuous-backups 2026-11-29,
+SEC-006,API Gateway access logging,Access logs enabled,"Configured: accessLogSettings set to /aws/apigateway/cafe-access (retention 30d), format JSON (rechecked 2026-11-29)",PASS,apigateway get-stage + logs describe-log-groups 2026-11-29,Previously blocked; now configured and verified.
+SEC-007,API Gateway metrics,WAF/logging/metrics appropriate,metricsEnabled true,PASS,aws apigateway get-stage 2026-11-29 post-change set 59a3ac3e,Stage method settings updated
+SEC-008,Throttling,Reasonable throttling configured,burst 50 rate 25,PASS (basic),aws apigateway get-stage 2026-11-29,No load test to validate behavior
+SEC-009,WAF,Edge protection configured,WebACL attached (AWSManagedRulesCommonRuleSet + KnownBadInputs),PASS,cloudfront get-distribution 2026-11-29 post-change set 59a3ac3e,WebACL arn:aws:wafv2:us-east-1:507861383653:global/webacl/cafe-web-acl-dev/bc2b55d8-bb0a-4942-9ee2-cefc9e7dce82
+SEC-010,Lambda IAM least privilege,Scoped to required actions/resources,Scoped to GetItem/PutItem/Query/Scan/ConditionCheckItem + TransactWriteItems on table/indexes; BasicExecutionRole attached,PASS,aws iam get-role-policy 2026-11-29 post-change set 59a3ac3e,Tightened from DynamoDBCrudPolicy; review periodically as code changes
+SEC-011,Secrets in code,No secrets in frontend/templates/source,No secrets found in frontend; Cognito IDs/API URL are public identifiers,PASS,code review 2026-11-29,DB creds remain in Secrets Manager; not exposed
+SEC-012,AuthN/AuthZ,Protected routes require valid auth; object-level checks,Admin route returns 401 unauth; Cognito configured; anonymous legacy ordering/public order history intentionally public,FAIL/BLOCKED,curl+template,Legacy parity decision leaves public create/read history; full Cognito role tests not executed
+SEC-013,Logging PII/secrets,No sensitive data in logs,Structured logs mask customerId; no token logging observed,NOT VERIFIED,code review only,CloudWatch log review not performed
+SEC-014,CloudTrail,Management events covered,Not verified,NOT VERIFIED,not checked,Account-level check required
+SEC-015,CORS,Restricted origin,CloudFront domain origin configured in API and Lambda ALLOWED_ORIGIN,PASS,template+lambda 2026-11-29,Improved from wildcard
